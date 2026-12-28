@@ -14,61 +14,12 @@ let root = null
 let toastTimer = null
 let addingCount = 0
 
-// PERF-TEMP: зеркало замеров в console.warn + DOM (инструмент чтения консоли ловит только warn/error)
-const __perfLog = (line) => {
-  console.warn(line)
-  let panel = document.querySelector('#perf-log')
-  if (!panel) {
-    panel = document.createElement('div')
-    panel.id = 'perf-log'
-    panel.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:9999;background:#000c;color:#0f0;font:11px/1.4 monospace;padding:8px;max-width:46vw;max-height:40vh;overflow:auto;margin:0'
-    const pre = document.createElement('pre')
-    pre.id = 'perf-log-text'
-    pre.style.cssText = 'margin:0;white-space:pre-wrap'
-    panel.appendChild(pre)
-    const cleanup = document.createElement('button')
-    cleanup.type = 'button'
-    cleanup.textContent = 'cleanup: удалить PERF-TEST'
-    cleanup.addEventListener('click', async () => {
-      const { error } = await supabase.from('clients').delete().like('name', 'PERF-TEST%')
-      __perfLog(error ? `cleanup error: ${error.message}` : 'cleanup: записи PERF-TEST удалены')
-      await reload()
-    })
-    panel.appendChild(cleanup)
-    const offlineBtn = document.createElement('button')
-    offlineBtn.type = 'button'
-    offlineBtn.textContent = 'offline: ON'
-    offlineBtn.addEventListener('click', () => {
-      const on = offlineBtn.textContent === 'offline: ON'
-      if (!navigator.serviceWorker.controller) {
-        __perfLog('offline: SW ещё не контролирует страницу, подожди')
-        return
-      }
-      navigator.serviceWorker.controller.postMessage({ type: 'offline', value: on })
-      offlineBtn.textContent = on ? 'offline: OFF' : 'offline: ON'
-      __perfLog(`offline-эмуляция: ${on ? 'ВКЛ' : 'выкл'}`)
-    })
-    panel.appendChild(offlineBtn)
-    const swOff = document.createElement('button')
-    swOff.type = 'button'
-    swOff.textContent = 'sw: unregister'
-    swOff.addEventListener('click', async () => {
-      const regs = await navigator.serviceWorker.getRegistrations()
-      for (const r of regs) await r.unregister()
-      __perfLog(`sw unregistered: ${regs.length}, controller=${navigator.serviceWorker.controller ? 'yes' : 'null'}`)
-    })
-    panel.appendChild(swOff)
-    document.body.appendChild(panel)
+const friendlyError = (message) => {
+  if (/failed to fetch|networkerror|load failed|abort/i.test(message)) {
+    return 'Нет соединения с сервером. Проверь интернет и попробуй снова'
   }
-  const pre = panel.querySelector('#perf-log-text')
-  pre.textContent = (pre.textContent + '\n' + line).split('\n').slice(-16).join('\n')
+  return message
 }
-// PERF-TEMP: длинные JS-задачи (>50 мс блокируют main thread) — анализ flame graph
-new PerformanceObserver((list) => {
-  for (const entry of list.getEntries()) {
-    __perfLog(`LONGTASK: ${Math.round(entry.duration)} мс (JS блокировал main thread)`)
-  }
-}).observe({ type: 'longtask', buffered: true })
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -158,34 +109,58 @@ export async function renderApp(appRoot, session) {
 }
 
 async function reload() {
-  const __r0 = performance.now() // PERF-TEMP
-  console.time('reload: 3 SELECT (clients+projects+tasks)') // PERF-TEMP
-  const [clients, projects, tasks] = await Promise.all([
-    supabase.from('clients').select('*').order('created_at'),
-    supabase.from('projects').select('*').order('created_at'),
-    supabase.from('tasks').select('*').order('created_at'),
-  ])
-  const __r1 = performance.now() // PERF-TEMP
-  console.timeEnd('reload: 3 SELECT (clients+projects+tasks)') // PERF-TEMP
-  __perfLog(`reload: 3 SELECT = ${Math.round(__r1 - __r0)} мс`) // PERF-TEMP
-  const error = clients.error || projects.error || tasks.error
+  const t0 = performance.now()
+  let clients, projects
+  try {
+    ;[clients, projects] = await Promise.all([
+      supabase.from('clients').select('*').order('created_at'),
+      supabase.from('projects').select('*').order('created_at'),
+    ])
+  } catch (err) {
+    toast(friendlyError(err.message), true, () => reload())
+    return
+  }
+  if (!root.querySelector('#client-list')) return
+  const error = clients.error || projects.error
   if (error) {
-    toast(`Не удалось загрузить данные: ${error.message}`, true)
+    toast(`Не удалось загрузить данные: ${friendlyError(error.message)}`, true, () => reload())
     return
   }
   state.clients = clients.data
   state.projects = projects.data
-  state.tasks = tasks.data
   if (!state.clients.some((c) => c.id === state.selectedClientId)) {
     state.selectedClientId = state.clients[0]?.id ?? null
   }
-  const __r2 = performance.now() // PERF-TEMP
-  console.time('reload: render (clients+content+stats)') // PERF-TEMP
   renderClients()
   renderContent()
   renderStats()
-  console.timeEnd('reload: render (clients+content+stats)') // PERF-TEMP
-  __perfLog(`reload: render = ${(performance.now() - __r2).toFixed(1)} мс`) // PERF-TEMP
+  await loadTasks()
+  console.info(`reload: ${Math.round(performance.now() - t0)} мс`)
+}
+
+async function loadTasks() {
+  const projectIds = state.projects
+    .filter((p) => p.client_id === state.selectedClientId)
+    .map((p) => p.id)
+  if (!projectIds.length) {
+    state.tasks = []
+    renderContent()
+    return
+  }
+  try {
+    const { data, error } = await supabase.from('tasks')
+      .select('*')
+      .in('project_id', projectIds)
+      .order('created_at')
+    if (error) {
+      toast(friendlyError(error.message), true)
+      return
+    }
+    state.tasks = data
+    renderContent()
+  } catch (err) {
+    toast(friendlyError(err.message), true)
+  }
 }
 
 function renderStats() {
@@ -240,19 +215,12 @@ function onAddClient(e) {
 }
 
 async function addClient(payload) {
-  const __t0 = performance.now() // PERF-TEMP
-  console.time('A: до первого await') // PERF-TEMP
   const tempId = `pending-${crypto.randomUUID()}`
   state.clients.push({ id: tempId, ...payload, created_at: new Date().toISOString(), pending: true })
   addingCount++
   validateClientForm(false)
   renderClients()
   renderStats()
-  const __tA = performance.now() // PERF-TEMP
-  console.timeEnd('A: до первого await') // PERF-TEMP
-  __perfLog(`A: клик → строка pending в списке = ${(__tA - __t0).toFixed(1)} мс`) // PERF-TEMP
-  console.time('B: фоновый insert') // PERF-TEMP
-  // Зависший без ответа запрос должен доходить до ветки ошибки, иначе кнопка заблокирована навсегда
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), 15000)
   const { data, error } = await supabase.from('clients')
@@ -261,14 +229,6 @@ async function addClient(payload) {
     .single()
     .abortSignal(controller.signal)
   clearTimeout(timeoutId)
-  const __tB = performance.now() // PERF-TEMP
-  console.timeEnd('B: фоновый insert') // PERF-TEMP
-  __perfLog(`B: фоновый insert = ${(__tB - __tA).toFixed(1)} мс (уже после отрисовки)`) // PERF-TEMP
-  for (const en of performance.getEntriesByType('resource')) { // PERF-TEMP
-    if (!en.name.includes('supabase') || en.startTime < __tA) continue
-    const path = en.name.replace(/^https?:\/\/[^/]+/, '').split('?')[0].slice(0, 45)
-    __perfLog(`NET ${path} | total: ${Math.round(en.duration)} мс`)
-  }
   addingCount--
   const idx = state.clients.findIndex((c) => c.id === tempId)
   if (error) {
@@ -276,7 +236,7 @@ async function addClient(payload) {
     validateClientForm(false)
     renderClients()
     renderStats()
-    toast(`Не удалось добавить клиента: ${error.message}`, true, () => addClient(payload))
+    toast(`Не удалось добавить клиента: ${friendlyError(error.message)}`, true, () => addClient(payload))
     return
   }
   if (idx !== -1) state.clients[idx] = data
@@ -286,7 +246,6 @@ async function addClient(payload) {
   renderClients()
   renderContent()
   renderStats()
-  __perfLog(`C: подтверждение pending → серверная запись = ${(performance.now() - __tB).toFixed(1)} мс`) // PERF-TEMP
 }
 
 function matchesFilter(client) {
@@ -322,6 +281,7 @@ function renderClients() {
     state.selectedClientId = btn.dataset.id
     renderClients()
     renderContent()
+    loadTasks()
     const header = root.querySelector('.client-header')
     if (header) flyToClient(header.getBoundingClientRect())
   }))
@@ -380,9 +340,13 @@ function renderContent() {
       <input name="deadline" type="date" title="Дедлайн проекта">
       <button class="btn-primary" type="submit">Добавить проект</button>
     </form>
+    <h2 class="projects-title">Проекты</h2>
     ${projects.length
       ? projects.map(projectCard).join('')
-      : '<div class="glass panel empty-state"><p class="muted">У клиента пока нет проектов</p></div>'}`
+      : `<div class="glass panel empty-state">
+          <svg class="empty-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M12 2l8.66 5v10L12 22l-8.66-5V7L12 2z"/></svg>
+          <p class="muted">У клиента пока нет проектов</p>
+        </div>`}`
 }
 
 function projectCard(project) {
@@ -475,8 +439,12 @@ async function onContentChange(e) {
 }
 
 async function run(query) {
-  const { error } = await query()
-  if (error) toast(error.message, true)
+  try {
+    const { error } = await query()
+    if (error) toast(friendlyError(error.message), true)
+  } catch (err) {
+    toast(friendlyError(err.message), true)
+  }
   await reload()
 }
 

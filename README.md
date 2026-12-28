@@ -20,9 +20,17 @@
 3. В Site settings → Environment variables добавь `VITE_SUPABASE_URL` и `VITE_SUPABASE_ANON_KEY`.
 4. После деплоя добавь URL сайта в Supabase → Authentication → URL Configuration (Site URL).
 
+## Прокси к Supabase
+
+Браузер обращается к Supabase только через same-origin путь `/supabase`
+(`vite.config.js` в dev, редирект-прокси в `netlify.toml` в prod).
+Причина: HTTP/2 до `supabase.co` теряется в сети (запросы висят до таймаута),
+а прокси ходит по HTTP/1.1, который работает стабильно.
+
 ## Структура
 
 - `src/supabase.js` — клиент Supabase, ключи только из `import.meta.env`
+- `vite.config.js` — прокси `/supabase` → `VITE_SUPABASE_URL` (dev и preview)
 - `src/auth.js` — вход/регистрация (email + пароль)
 - `src/crm.js` — клиенты, проекты, задачи (CRUD)
 - `src/style.css` — glassmorphism-дизайн

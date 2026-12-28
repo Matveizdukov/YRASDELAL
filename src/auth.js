@@ -4,6 +4,8 @@ const AUTH_ERRORS = {
   'Invalid login credentials': 'Неверный email или пароль',
   'User already registered': 'Такой email уже зарегистрирован — войди',
   'Email not confirmed': 'Email не подтверждён — проверь почту',
+  'Email rate limit exceeded': 'Лимит писем исчерпан (встроенная почта Supabase — 2 письма в час). Попробуй позже или настрой свой SMTP',
+  'New password should be different from the old password.': 'Новый пароль должен отличаться от старого',
 }
 
 const ICONS = {
@@ -46,7 +48,6 @@ export function renderAuth(root) {
           </div>
           <div class="auth-options">
             <label class="remember"><input type="checkbox" name="remember" checked>Запомнить меня</label>
-            <button type="button" class="link-cyan" id="forgot">Забыли пароль?</button>
           </div>
           <button class="btn-primary btn-glow" type="submit">Войти</button>
           <p class="form-message" role="alert"></p>
@@ -74,7 +75,6 @@ export function renderAuth(root) {
   const submitBtn = form.querySelector('button[type="submit"]')
   const message = form.querySelector('.form-message')
   const tabs = root.querySelectorAll('.tab')
-  const forgotBtn = root.querySelector('#forgot')
   const switchHint = root.querySelector('#switch-hint')
   const switchBtn = root.querySelector('#switch-mode')
   const passwordInput = form.elements.password
@@ -86,7 +86,6 @@ export function renderAuth(root) {
     submitBtn.textContent = mode === 'signin' ? 'Войти' : 'Создать аккаунт'
     switchHint.textContent = mode === 'signin' ? 'Нет аккаунта?' : 'Уже есть аккаунт?'
     switchBtn.textContent = mode === 'signin' ? 'Зарегистрироваться' : 'Войти'
-    forgotBtn.hidden = mode !== 'signin'
     passwordInput.autocomplete = mode === 'signin' ? 'current-password' : 'new-password'
     message.textContent = ''
     message.className = 'form-message'
@@ -100,23 +99,6 @@ export function renderAuth(root) {
     passwordInput.type = show ? 'text' : 'password'
     eyeBtn.innerHTML = show ? ICONS.eyeOff : ICONS.eye
     eyeBtn.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль')
-  })
-
-  forgotBtn.addEventListener('click', async () => {
-    const email = form.elements.email.value.trim()
-    message.className = 'form-message'
-    if (!email) {
-      message.classList.add('error')
-      message.textContent = 'Введите email, чтобы восстановить пароль'
-      return
-    }
-    forgotBtn.disabled = true
-    const { error } = await supabase.auth.resetPasswordForEmail(email)
-    forgotBtn.disabled = false
-    message.classList.add(error ? 'error' : 'ok')
-    message.textContent = error
-      ? (AUTH_ERRORS[error.message] ?? error.message)
-      : 'Письмо для сброса пароля отправлено — проверь почту'
   })
 
   form.addEventListener('submit', async (e) => {
@@ -134,7 +116,7 @@ export function renderAuth(root) {
       if (error) throw error
       if (mode === 'signup') {
         message.classList.add('ok')
-        message.textContent = 'Аккаунт создан. Если включено подтверждение email — проверь почту, затем войди.'
+        message.textContent = 'Аккаунт создан — выполняю вход…'
       }
     } catch (err) {
       message.classList.add('error')
@@ -142,5 +124,57 @@ export function renderAuth(root) {
     } finally {
       submitBtn.disabled = false
     }
+  })
+}
+
+export function renderRecovery(root, onDone) {
+  root.innerHTML = `
+    <div class="bg-blobs"><span></span><span></span><span></span></div>
+    <div class="center-screen">
+      <div class="glass auth-card">
+        <h1 class="auth-logo">${ICONS.nodes}<span>FreelanceCRM</span></h1>
+        <p class="auth-subtitle">Придумай новый пароль для входа</p>
+        <form id="recovery-form" class="stack">
+          <div class="input-wrap">
+            <span class="input-icon">${ICONS.lock}</span>
+            <input type="password" name="password" required minlength="6" placeholder="Новый пароль" autocomplete="new-password">
+          </div>
+          <div class="input-wrap">
+            <span class="input-icon">${ICONS.lock}</span>
+            <input type="password" name="confirm" required minlength="6" placeholder="Повтори пароль" autocomplete="new-password">
+          </div>
+          <button class="btn-primary btn-glow" type="submit">Сохранить пароль</button>
+          <p class="form-message" role="alert"></p>
+        </form>
+      </div>
+    </div>`
+
+  const form = root.querySelector('#recovery-form')
+  const submitBtn = form.querySelector('button[type="submit"]')
+  const message = form.querySelector('.form-message')
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    message.textContent = ''
+    message.className = 'form-message'
+    const password = form.elements.password.value
+    const confirm = form.elements.confirm.value
+    if (password !== confirm) {
+      message.classList.add('error')
+      message.textContent = 'Пароли не совпадают'
+      return
+    }
+    submitBtn.disabled = true
+    const { error } = await supabase.auth.updateUser({ password })
+    if (error) {
+      submitBtn.disabled = false
+      message.classList.add('error')
+      message.textContent = AUTH_ERRORS[error.message] ?? error.message
+      return
+    }
+    message.classList.add('ok')
+    message.textContent = 'Пароль обновлён — войди с новым паролем'
+    await supabase.auth.signOut()
+    onDone()
   })
 }

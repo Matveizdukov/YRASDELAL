@@ -1,17 +1,12 @@
 import './style.css'
 import { supabase, configError } from './supabase.js'
-import { renderAuth } from './auth.js'
+import { renderAuth, renderRecovery } from './auth.js'
 import { renderApp } from './crm.js'
 import { initScene } from './scene.js'
 
 const root = document.querySelector('#app')
 
 initScene()
-
-// PERF-TEMP: регистрация offline-эмулятора для проверки ошибки/ретрая
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/__offline-sw.js').catch(() => {})
-}
 
 if (configError) {
   root.innerHTML = `
@@ -27,7 +22,18 @@ VITE_SUPABASE_ANON_KEY=...</pre>
     </div>`
 } else {
   let currentKey = null
+  let recovering = false
   supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      recovering = true
+      renderRecovery(root, () => {
+        recovering = false
+        currentKey = 'auth'
+        renderAuth(root)
+      })
+      return
+    }
+    if (recovering) return
     if (!['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT'].includes(event)) return
     const key = session ? session.user.id : 'auth'
     if (key === currentKey) return

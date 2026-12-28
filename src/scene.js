@@ -22,6 +22,8 @@ let cubeIndex = 0
 let halfW = 0
 let halfH = 0
 let baseScale = 1
+let objFade = 1
+let objScale = 1
 let entranceStart = 0
 const crystalHome = new THREE.Vector3()
 const ringHome = new THREE.Vector3()
@@ -38,22 +40,25 @@ function computeHalfExtents() {
   halfW = halfH * camera.aspect
 }
 
+// Смещения кубиков от правого нижнего угла в CSS-пикселях (отступ от края ≥ 40px)
+const CUBE_OFFSETS = [[46, 60], [110, 44], [70, 130], [150, 110], [105, 185]]
+
 function layoutAnchors() {
   baseScale = THREE.MathUtils.clamp(window.innerWidth / 1200, 0.5, 1)
-  crystalHome.set(-halfW + 1.5 * baseScale + 0.1, halfH - 1.5 * baseScale - 0.1, 0)
-  if (window.innerWidth < 900) ringHome.set(halfW - 0.85 * baseScale, halfH - 0.85 * baseScale, -0.5)
-  else ringHome.set(halfW - 1.9 * baseScale, halfH * 0.12, -0.5)
+  if (window.innerWidth < 900) { objFade = 0.2; objScale = 0.5 }
+  else if (window.innerWidth < 1200) { objFade = 0.3; objScale = 1 }
+  else { objFade = 1; objScale = 1 }
+  const px = (2 * halfW) / window.innerWidth
+  // Кристалл: левый край, ниже панели «Заработано», на уровне формы клиентов
+  crystalHome.set(-halfW + 70 * px, halfH * 0.25, 0)
+  // Кольцо: правый край, ниже центра
+  ringHome.set(halfW - 80 * px, -halfH * 0.35, -0.5)
   cubes.forEach((cube, i) => {
-    const col = i % 3
-    const row = Math.floor(i / 3)
-    cube.userData.home.set(
-      halfW - (0.95 + col * 1.0 + (i % 2) * 0.24) * baseScale,
-      -halfH + (0.85 + row * 1.05 + (i % 3) * 0.3) * baseScale,
-      (i % 3) * 0.35 - 0.3,
-    )
+    const [ox, oy] = CUBE_OFFSETS[i % CUBE_OFFSETS.length]
+    cube.userData.home.set(halfW - ox * px, -halfH + oy * px, (i % 3) * 0.35 - 0.3)
     if (!cube.userData.flight) {
       cube.position.copy(cube.userData.home)
-      cube.scale.setScalar(baseScale)
+      cube.scale.setScalar(baseScale * objScale)
     }
   })
 }
@@ -129,13 +134,13 @@ export function initScene() {
       specular: 0xffffff,
       shininess: 120,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.4,
       side: THREE.DoubleSide,
     }),
   )
   crystalEdges = new THREE.LineSegments(
     new THREE.EdgesGeometry(crystal.geometry),
-    new THREE.LineBasicMaterial({ color: 0xc4b5fd, transparent: true, opacity: 0.85 }),
+    new THREE.LineBasicMaterial({ color: 0xc4b5fd, transparent: true, opacity: 0.6 }),
   )
   group.add(crystal, crystalEdges)
 
@@ -144,34 +149,34 @@ export function initScene() {
     new THREE.MeshPhongMaterial({
       color: 0xa855f7,
       emissive: 0xa855f7,
-      emissiveIntensity: 0.85,
+      emissiveIntensity: 0.5,
       specular: 0xffffff,
       shininess: 80,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.5,
     }),
   )
-  ring.rotation.x = 1.05
+  ring.rotation.x = Math.PI / 4
   group.add(ring)
 
-  for (let i = 0; i < 6; i++) {
-    const size = 0.3 + (i % 3) * 0.14
+  for (let i = 0; i < 5; i++) {
+    const size = 0.22 + (i % 3) * 0.14
     const geometry = new THREE.BoxGeometry(size, size, size)
     const cube = new THREE.Mesh(
       geometry,
       new THREE.MeshPhongMaterial({
         color: 0x00f2fe,
         emissive: 0x00f2fe,
-        emissiveIntensity: 0.15,
+        emissiveIntensity: 0.08,
         specular: 0xffffff,
         shininess: 100,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.6,
       }),
     )
     cube.add(new THREE.LineSegments(
       new THREE.EdgesGeometry(geometry),
-      new THREE.LineBasicMaterial({ color: 0x9ffcff, transparent: true, opacity: 0.85 }),
+      new THREE.LineBasicMaterial({ color: 0x9ffcff, transparent: true, opacity: 0.55 }),
     ))
     cube.userData = {
       index: i,
@@ -185,7 +190,7 @@ export function initScene() {
     group.add(cube)
   }
 
-  for (const [count, size, speed, phase] of [[160, 0.05, 0.7, 0], [90, 0.08, 1.1, 2.1]]) {
+  for (const [count, size, speed, phase] of [[130, 0.02, 3.5, 0], [70, 0.035, 5.0, 2.1]]) {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
     const points = new THREE.Points(geometry, new THREE.PointsMaterial({
@@ -253,7 +258,7 @@ export function flyToClient(rect) {
     to: target,
   }
   cube.material.emissiveIntensity = 1.6
-  cube.material.opacity = 0.95
+  cube.material.opacity = 0.95 * objFade
 }
 
 function updateFlight(cube, now) {
@@ -263,7 +268,7 @@ function updateFlight(cube, now) {
     const t = Math.min((now - flight.start) / 500, 1)
     cube.position.lerpVectors(flight.from, flight.to, easeOutCubic(t))
     const s = 1 + Math.sin(t * Math.PI) * 0.6
-    cube.scale.setScalar(s * baseScale)
+    cube.scale.setScalar(s * baseScale * objScale)
     if (t >= 1) {
       cube.userData.flight = { phase: 'return', start: now, from: cube.position.clone(), to: cube.userData.home.clone() }
     }
@@ -271,14 +276,14 @@ function updateFlight(cube, now) {
     const t = Math.min((now - flight.start) / 650, 1)
     const k = easeInOut(t)
     cube.position.lerpVectors(flight.from, flight.to, k)
-    cube.scale.setScalar((1 + (1 - k) * 0.3) * baseScale)
-    cube.material.emissiveIntensity = 1.6 - k * 1.45
-    cube.material.opacity = 0.95 - k * 0.4
+    cube.scale.setScalar((1 + (1 - k) * 0.3) * baseScale * objScale)
+    cube.material.emissiveIntensity = 1.6 - k * 1.52
+    cube.material.opacity = (0.95 - k * 0.35) * objFade
     if (t >= 1) {
       cube.userData.flight = null
-      cube.scale.setScalar(baseScale)
-      cube.material.emissiveIntensity = 0.15
-      cube.material.opacity = 0.55
+      cube.scale.setScalar(baseScale * objScale)
+      cube.material.emissiveIntensity = 0.08
+      cube.material.opacity = 0.6 * objFade
     }
   }
   return true
@@ -302,16 +307,18 @@ function tick(now) {
   crystal.position.set(crystalHome.x - ck * 4, crystalHome.y + ck * 1.2, 0)
   crystalEdges.position.copy(crystal.position)
   crystalEdges.rotation.copy(crystal.rotation)
-  const scale = (1 + hoverBoost * 0.16) * baseScale
+  const scale = (1 + hoverBoost * 0.16) * baseScale * 0.65 * objScale
   crystal.scale.setScalar(scale)
   crystalEdges.scale.setScalar(scale)
-  crystal.material.opacity = 0.55 + hoverBoost * 0.15
+  crystal.material.opacity = (0.4 + hoverBoost * 0.12) * objFade
+  crystalEdges.material.opacity = 0.6 * objFade
 
   const rk = entranceK(now, 150)
   ring.position.set(ringHome.x + rk * 4, ringHome.y + Math.sin(time * 0.6) * 0.12, ringHome.z)
-  ring.rotation.x = 1.05 + Math.sin(time * 0.3) * 0.08
+  ring.rotation.x = Math.PI / 4 + Math.sin(time * 0.3) * 0.08
   ring.rotation.z += dt * 0.25
-  ring.scale.setScalar(baseScale)
+  ring.scale.setScalar(baseScale * 0.67 * objScale)
+  ring.material.opacity = 0.5 * objFade
 
   for (const cube of cubes) {
     cube.rotation.x += dt * cube.userData.spin.x
@@ -324,11 +331,12 @@ function tick(now) {
         home.y + Math.sin(time * cube.userData.floatSpeed + cube.userData.floatPhase) * 0.16 - k * 3.5,
         home.z,
       )
+      cube.material.opacity = 0.6 * objFade
     }
   }
 
   for (const layer of starLayers) {
-    layer.material.opacity = 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(time * layer.userData.speed + layer.userData.phase))
+    layer.material.opacity = (0.4 + 0.55 * (0.5 + 0.5 * Math.sin(time * layer.userData.speed + layer.userData.phase))) * objFade
   }
 
   const targetX = -mouse.x * 0.18
@@ -338,6 +346,9 @@ function tick(now) {
   group.position.set(parallax.x, parallax.y, 0)
   starScene.position.set(parallax.x * 0.4, parallax.y * 0.4, 0)
 
-  starRenderer.render(starScene, camera)
-  renderer.render(scene, camera)
+  // На мобильных canvas скрыт CSS — не тратим GPU на невидимую отрисовку
+  if (window.innerWidth >= 600) {
+    starRenderer.render(starScene, camera)
+    renderer.render(scene, camera)
+  }
 }

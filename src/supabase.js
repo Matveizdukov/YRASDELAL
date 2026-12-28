@@ -27,4 +27,8 @@ const authStorage = {
   },
 }
 
-export const supabase = configError ? null : createClient(url, anonKey, { auth: { storage: authStorage } })
+// Same-origin прокси /supabase (Vite в dev, Netlify в prod): прямой HTTP/2
+// до supabase.co блокируется сетью, прокси ходит по рабочему HTTP/1.1.
+const supabaseUrl = `${window.location.origin}/supabase`
+
+export const supabase = configError ? null : createClient(supabaseUrl, anonKey, { auth: { storage: authStorage } })

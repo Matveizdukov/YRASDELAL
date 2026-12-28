@@ -40,8 +40,9 @@ function computeHalfExtents() {
   halfW = halfH * camera.aspect
 }
 
-// Смещения кубиков от правого нижнего угла в CSS-пикселях (отступ от края ≥ 40px)
-const CUBE_OFFSETS = [[46, 60], [110, 44], [70, 130], [150, 110], [105, 185]]
+// Смещения кубиков от правого нижнего угла в CSS-пикселях;
+// сдвинуты левее, чтобы не перекрывать панель отладки в правом нижнем углу
+const CUBE_OFFSETS = [[126, 60], [190, 44], [150, 130], [230, 110], [185, 185]]
 
 function layoutAnchors() {
   baseScale = THREE.MathUtils.clamp(window.innerWidth / 1200, 0.5, 1)
@@ -49,8 +50,9 @@ function layoutAnchors() {
   else if (window.innerWidth < 1200) { objFade = 0.3; objScale = 1 }
   else { objFade = 1; objScale = 1 }
   const px = (2 * halfW) / window.innerWidth
-  // Кристалл: левый край, ниже панели «Заработано», на уровне формы клиентов
-  crystalHome.set(-halfW + 70 * px, halfH * 0.25, 0)
+  // Кристалл: левый край, по центру вертикали — вне колонки приложения,
+  // чтобы не перекрывать список клиентов
+  crystalHome.set(-halfW + 40 * px, 0, 0)
   // Кольцо: правый край, ниже центра
   ringHome.set(halfW - 80 * px, -halfH * 0.35, -0.5)
   cubes.forEach((cube, i) => {
@@ -171,7 +173,7 @@ export function initScene() {
         specular: 0xffffff,
         shininess: 100,
         transparent: true,
-        opacity: 0.6,
+        opacity: 0.4,
       }),
     )
     cube.add(new THREE.LineSegments(
@@ -278,12 +280,12 @@ function updateFlight(cube, now) {
     cube.position.lerpVectors(flight.from, flight.to, k)
     cube.scale.setScalar((1 + (1 - k) * 0.3) * baseScale * objScale)
     cube.material.emissiveIntensity = 1.6 - k * 1.52
-    cube.material.opacity = (0.95 - k * 0.35) * objFade
+    cube.material.opacity = (0.95 - k * 0.55) * objFade
     if (t >= 1) {
       cube.userData.flight = null
       cube.scale.setScalar(baseScale * objScale)
       cube.material.emissiveIntensity = 0.08
-      cube.material.opacity = 0.6 * objFade
+      cube.material.opacity = 0.4 * objFade
     }
   }
   return true
@@ -307,7 +309,7 @@ function tick(now) {
   crystal.position.set(crystalHome.x - ck * 4, crystalHome.y + ck * 1.2, 0)
   crystalEdges.position.copy(crystal.position)
   crystalEdges.rotation.copy(crystal.rotation)
-  const scale = (1 + hoverBoost * 0.16) * baseScale * 0.65 * objScale
+  const scale = (1 + hoverBoost * 0.16) * baseScale * 0.45 * objScale
   crystal.scale.setScalar(scale)
   crystalEdges.scale.setScalar(scale)
   crystal.material.opacity = (0.4 + hoverBoost * 0.12) * objFade
@@ -331,7 +333,7 @@ function tick(now) {
         home.y + Math.sin(time * cube.userData.floatSpeed + cube.userData.floatPhase) * 0.16 - k * 3.5,
         home.z,
       )
-      cube.material.opacity = 0.6 * objFade
+      cube.material.opacity = 0.4 * objFade
     }
   }
 

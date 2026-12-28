@@ -7,6 +7,33 @@ import { initScene } from './scene.js'
 const root = document.querySelector('#app')
 
 initScene()
+initDebugPanel()
+
+function initDebugPanel() {
+  const panel = document.createElement('div')
+  panel.className = 'debug-panel'
+  panel.innerHTML = '<div class="debug-title">Отладка</div><div class="debug-log"></div>'
+  document.body.appendChild(panel)
+  const log = panel.querySelector('.debug-log')
+  const addLine = (text) => {
+    const line = document.createElement('div')
+    line.className = 'debug-line'
+    line.textContent = text
+    log.appendChild(line)
+    while (log.children.length > 30) log.firstChild.remove()
+    log.scrollTop = log.scrollHeight
+  }
+  if (typeof PerformanceObserver !== 'undefined' && PerformanceObserver.supportedEntryTypes?.includes('longtask')) {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        addLine(`LONGTASK ${Math.round(entry.duration)} мс @ ${Math.round(entry.startTime)} мс`)
+      }
+    }).observe({ entryTypes: ['longtask'] })
+    addLine('Ожидание longtask…')
+  } else {
+    addLine('longtask не поддерживается этим браузером')
+  }
+}
 
 if (configError) {
   root.innerHTML = `

@@ -49,7 +49,7 @@ body {
 .scene-canvas {
   position: fixed;
   inset: 0;
-  z-index: 2;
+  z-index: 0;
   pointer-events: none;
 }
 
@@ -422,6 +422,7 @@ input.invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(25
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-shrink: 0;
   height: 80px;
   padding: 0 22px;
   background: rgba(255, 255, 255, 0.08);
@@ -442,6 +443,7 @@ input.invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(25
   position: relative;
   z-index: 1;
   max-width: 1200px;
+  height: 100vh;
   margin: 0 auto;
   padding: 20px;
   display: flex;
@@ -453,6 +455,7 @@ input.invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(25
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
   height: 64px;
   padding: 0 22px;
   background: rgba(255, 255, 255, 0.1);
@@ -473,10 +476,24 @@ input.invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(25
   display: grid;
   grid-template-columns: 380px 1fr;
   gap: 24px;
-  align-items: start;
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
 }
 
-.clients-panel { display: flex; flex-direction: column; gap: 14px; padding: 24px; min-width: 0; }
+.clients-panel {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
 #client-form input { height: 48px; font-size: 15px; }
 #client-form .btn-primary { height: 52px; font-size: 16px; font-weight: 700; }
 #client-form .btn-primary:hover { box-shadow: 0 0 28px rgba(0, 242, 254, 0.65); }
@@ -556,9 +573,29 @@ input.invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(25
 .client-row:hover .client-delete, .client-delete:focus-visible { opacity: 1; }
 .client-delete:hover { color: var(--danger); background: rgba(251, 113, 133, 0.2); }
 
-.content { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
 
-.client-header { display: flex; flex-direction: column; gap: 14px; }
+.client-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  background: rgba(15, 21, 53, 0.95);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
 .client-header-top {
   display: flex;
   align-items: center;
@@ -568,6 +605,7 @@ input.invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(25
 .client-header h2 {
   margin: 0;
   font-size: 28px;
+  text-transform: uppercase;
   background: var(--gradient-tc);
   -webkit-background-clip: text;
   background-clip: text;
@@ -665,10 +703,37 @@ input.invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(25
 .task-date { font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
 .task-date.overdue { color: var(--danger); font-weight: 600; }
 
+.task-add { display: flex; flex-direction: column; align-items: flex-start; }
+.btn-add-task {
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--muted);
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.btn-add-task:hover {
+  color: var(--cyan);
+  border-color: rgba(0, 242, 254, 0.5);
+  background: rgba(0, 242, 254, 0.08);
+}
+.task-form-wrap {
+  width: 100%;
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.3s ease;
+}
+.task-form-wrap.open { grid-template-rows: 1fr; }
+.task-form-inner { overflow: hidden; min-height: 0; }
+
 .add-task {
   display: grid;
   grid-template-columns: 1fr auto auto;
   gap: 8px;
+  margin-top: 10px;
 }
 .add-task input { padding: 8px 12px; font-size: 0.9rem; }
 
@@ -699,6 +764,40 @@ input.invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(25
   border-radius: 10px;
   cursor: pointer;
 }
+
+.debug-panel {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  border-radius: 12px;
+  padding: 12px;
+  max-width: min(400px, calc(100vw - 40px));
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+}
+.debug-title {
+  color: var(--ok);
+  font-weight: 700;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.debug-log {
+  max-height: 160px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ok);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(52, 211, 153, 0.4) transparent;
+}
+.debug-line { white-space: nowrap; }
 
 .spinner {
   display: inline-block;
@@ -733,7 +832,9 @@ input.invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(25
   .welcome h1 { font-size: 32px; }
   .feature-list { align-items: center; }
   .feature-card { text-align: left; width: 100%; }
+  .app { height: auto; min-height: 100vh; }
   .layout { grid-template-columns: 1fr; }
+  .clients-panel, .content { overflow: visible; }
   .add-project, .add-task, .client-fields { grid-template-columns: 1fr; }
   .topbar { flex-wrap: wrap; gap: 8px; }
   .user-email { display: none; }
@@ -750,7 +851,7 @@ input.invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(25
   .muted, .client-meta, .filter-btn, .field-error, .task-date,
   .client-fields label, .stats-label, .form-message, .tab, .btn-danger { font-size: 16px; }
   .btn-primary, .btn-ghost, .btn-danger, .filter-btn, .client-item,
-  .client-delete, .tab, .status, .btn-icon { min-height: 44px; }
+  .client-delete, .tab, .status, .btn-icon, .btn-add-task { min-height: 44px; }
   .btn-icon { min-width: 44px; }
   #client-form .btn-primary { width: 100%; }
   .stats-bar { flex-direction: column; align-items: flex-start; gap: 4px; }

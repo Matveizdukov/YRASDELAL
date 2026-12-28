@@ -368,11 +368,18 @@ function projectCard(project) {
         </div>
       </header>
       ${tasks.length ? `<ul class="task-list">${tasks.map(taskRow).join('')}</ul>` : ''}
-      <form class="add-task" data-action="add-task" data-id="${project.id}">
-        <input name="title" required placeholder="Новая задача" maxlength="200">
-        <input name="deadline" type="date" title="Дедлайн задачи">
-        <button class="btn-primary btn-small" type="submit">Добавить</button>
-      </form>
+      <div class="task-add">
+        <button class="btn-add-task" type="button" data-action="toggle-task-form">+ Добавить задачу</button>
+        <div class="task-form-wrap">
+          <div class="task-form-inner">
+            <form class="add-task" data-action="add-task" data-id="${project.id}">
+              <input name="title" required placeholder="Новая задача" maxlength="200">
+              <input name="deadline" type="date" title="Дедлайн задачи">
+              <button class="btn-primary btn-small" type="submit">Добавить</button>
+            </form>
+          </div>
+        </div>
+      </div>
     </article>`
 }
 
@@ -391,7 +398,12 @@ async function onContentClick(e) {
   const btn = e.target.closest('button[data-action]')
   if (!btn) return
   const { action, id } = btn.dataset
-  if (action === 'delete-client') {
+  if (action === 'toggle-task-form') {
+    const wrap = btn.closest('.task-add').querySelector('.task-form-wrap')
+    const open = wrap.classList.toggle('open')
+    btn.textContent = open ? '− Скрыть форму' : '+ Добавить задачу'
+    if (open) wrap.querySelector('input[name="title"]').focus()
+  } else if (action === 'delete-client') {
     if (!confirm('Удалить клиента вместе со всеми проектами и задачами?')) return
     await run(() => supabase.from('clients').delete().eq('id', state.selectedClientId))
   } else if (action === 'delete-project') {

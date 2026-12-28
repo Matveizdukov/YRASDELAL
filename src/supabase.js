@@ -29,6 +29,9 @@ const authStorage = {
 
 // Same-origin прокси /supabase (Vite в dev, Netlify в prod): прямой HTTP/2
 // до supabase.co блокируется сетью, прокси ходит по рабочему HTTP/1.1.
-const supabaseUrl = `${window.location.origin}/supabase`
+// На GitHub Pages серверного прокси нет — только прямой URL.
+const supabaseUrl = window.location.hostname.endsWith('github.io')
+  ? url
+  : `${window.location.origin}/supabase`
 
 export const supabase = configError ? null : createClient(supabaseUrl, anonKey, { auth: { storage: authStorage } })
